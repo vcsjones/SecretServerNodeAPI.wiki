@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>JSDoc: Source: lib/client.js</title>
+
+    <script src="scripts/prettify/prettify.js"> </script>
+    <script src="scripts/prettify/lang-css.js"> </script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify-tomorrow.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc-default.css">
+</head>
+
+<body>
+
+<div id="main">
+
+    <h1 class="page-title">Source: lib/client.js</h1>
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>"use strict";
+
+function normalizeError(error) {
+    if (error instanceof Array) {
+        return error;
+    }
+    if (error.string) {
+        return [error.string];
+    }
+    return [];
+};
+
+var util =   require('util'),
+    events = require('events');
+    
+var Client = function(soap) {
+    events.EventEmitter.call(this);
+    this._soap = soap;
+};
+util.inherits(Client, events.EventEmitter);
+
+/**
+ * Authenticates to Secret Server with local or domain credentials.
+ * @func
+ * @param {string} username - The user name to authenticate with.
+ * @param {string} password - The password for the user.
+ * @param {string} domain - The domain of the user. Do not specify this argument for
+ * local users.
+ */
+Client.prototype.authenticate = function(username, password, domain) {
+    var args = {
+        'username': username,
+        'password': password,
+        'organization': '',
+        'domain': domain || '(Local)'
+    }, self = this;
+    return new Promise(function (fulfill, reject) {
+        self._soap.Authenticate(args, function(err, result) {
+            if (err) reject(err);
+            else if (result.AuthenticateResult.Errors &amp;&amp; result.AuthenticateResult.Errors.length > 0) {
+                reject(result.Errorr);
+            }
+            else fulfill(result.AuthenticateResult.Token);
+        });
+    });
+};
+
+Client.prototype.authenticateHosted = function(username, password, organizationCode) {
+    var args = {
+        'username': username,
+        'password': password,
+        'organization': organizationCode,
+        'domain': ''
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.Authenticate(args, function(err, result) {
+            if (err) reject(err, self);
+            else if (result.AuthenticateResult.Errors &amp;&amp; result.AuthenticateResult.Errors.length > 0) {
+                reject(result.AuthenticateResult.Errors);
+            }
+            else fulfill(result.AuthenticateResult.Token);
+        });
+    });
+};
+
+Client.prototype.whoAmI = function(token) {
+    var args = {
+        'token': token
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.WhoAmI(args, function(err, result) {
+            if (err) reject(err);
+            else {
+                delete result.WhoAmIResult.Errors;
+                fulfill(result.WhoAmIResult);
+            }
+        });
+    });
+};
+
+Client.prototype.versionGet = function() {
+    var self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.VersionGet({}, function(err, result) {
+            if (err) reject(err);
+            else if(result.VersionGetResult.Errors &amp;&amp; result.VersionGetResult.Errors.length > 0) {
+                reject(result.VersionGetResult.Errors);
+            }
+            else fulfill(result.VersionGetResult.Version);
+        });
+    });
+};
+
+Client.prototype.secretGet = function() {
+    var args = {
+        'token': arguments[0],
+        'secretId': arguments[1],
+        'loadSettingsAndPermissions': arguments.length &lt; 3 ? false : arguments[2],
+        'codeResponses': []
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.GetSecret(args, function(err, result) {
+            if (err) reject(err);
+            else if (result.GetSecretResult.Errors) {
+                var err = normalizeError(result.GetSecretResult.Errors);
+                if (err.length > 0) {
+                    reject(err);
+                }
+                else fulfill(result.GetSecretResult.Secret);
+            }
+            else fulfill(result.GetSecretResult.Secret);
+        });
+    });
+};
+
+Client.prototype.searchSecrets = function() {
+    var args = {
+        'token': arguments[0],
+        'searchTerm': arguments[1],
+        'includeDeleted': arguments.length &lt; 3 ? false : arguments[2],
+        'includeRestricted': arguments.length &lt; 4 ? false : arguments[3]
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.SearchSecrets(args, function(err, result) {
+            if (err) reject(err);
+            else if (result.SearchSecretsResult.Errors) {
+                var err = normalizeError(result.SearchSecretsResult.Errors);
+                if (err.length > 0) {
+                    reject(err);
+                }
+                else fulfill(result.SearchSecretsResult.SecretSummaries.SecretSummary);
+            }
+            else fulfill(result.SearchSecretsResult.SecretSummaries.SecretSummary);
+        });
+    });
+};
+
+Client.prototype.getSecretTemplates = function(token) {
+    var args = {
+        'token': token
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+        self._soap.GetSecretTemplates(args, function(err, result) {
+            if (err) reject(err);
+            else if (result.GetSecretTemplatesResult.Errors) {
+                var err = normalizeError(result.GetSecretTemplatesResult.Errors);
+                if (err.length > 0) {
+                    reject(err);
+                }
+                else fulfill(result.GetSecretTemplatesResult.SecretTemplates.SecretTemplate);
+            }
+            else fulfill(result.GetSecretTemplatesResult.SecretTemplates.SecretTemplate);
+        });
+    });
+};
+
+Client.prototype.getSecretTemplateFields = function(token, id) {
+    var args = {
+        'token': token,
+        'secretTypeId': id
+    }, self = this;
+    return new Promise(function(fulfill, reject) {
+    });
+};
+
+//Secret server is inconsistent where the verb goes. Set an alias so
+//either way works.
+Client.prototype.getSecret = Client.prototype.secretGet;
+
+exports.Client = Client;</code></pre>
+        </article>
+    </section>
+
+
+
+
+</div>
+
+<nav>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-sswebserviceclient.html">sswebserviceclient</a></li></ul>
+</nav>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 3.3.0-beta3</a> on Fri Apr 10 2015 15:35:40 GMT-0400 (EDT)
+</footer>
+
+<script> prettyPrint(); </script>
+<script src="scripts/linenumber.js"> </script>
+</body>
+</html>
